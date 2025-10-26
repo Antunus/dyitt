@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Bank App — Part 1 (Calculator)</title>
+    <style>
+        :root{
+            --bg:#f6f8fa; --card:#fff; --accent:#2b8cff; --danger:#ff4d4f; --muted:#6b7280;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        }
+        *{box-sizing:border-box}
+        body{margin:0; background:var(--bg); color:#0f1724; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px}
+        .app{width:100%; max-width:920px}
+        header{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px}
+        header h1{font-size:18px; margin:0}
+        .card{background:var(--card); border-radius:12px; padding:18px; box-shadow:0 6px 18px rgba(15,23,36,0.06)}
+        .balance{display:flex; gap:16px; align-items:center; margin-bottom:14px}
+        .balance .total{flex:1}
+        .balance .total small{display:block; color:var(--muted); font-size:12px}
+        .amount{font-size:28px; font-weight:600}
+        .row{display:flex; gap:12px; margin-bottom:14px; flex-wrap:wrap}
+        .summary{display:flex; gap:12px}
+        .box{flex:1; padding:12px; border-radius:8px; background:#fafbff; text-align:center}
+        .box.income{border-left:4px solid #16a34a}
+        .box.expense{border-left:4px solid #ef4444}
+        form{display:flex; gap:10px; align-items:center; margin-bottom:12px}
+        input[type="text"], input[type="number"], select{flex:1; padding:10px 12px; border:1px solid #e6e9ee; border-radius:8px; outline:none}
+        input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        button{padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer}
+        .tx-list{margin-top:12px}
+        ul{list-style:none; padding:0; margin:0}
+        li{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px; border-radius:8px; border:1px solid #eef1f6; margin-bottom:8px; background:#fff}
+        .meta{display:flex; gap:12px; align-items:center}
+        .tag{width:10px; height:10px; border-radius:50%}
+        .desc{font-size:14px}
+        .amt{font-weight:600}
+        .amt.positive{color:#16a34a}
+        .amt.negative{color:#ef4444}
+        .controls button{background:transparent; border:0; color:var(--muted); cursor:pointer}
+        .empty{color:var(--muted); text-align:center; padding:18px}
+        footer{margin-top:12px; text-align:center; color:var(--muted); font-size:13px}
+        @media (max-width:640px){
+            .balance{flex-direction:column; align-items:flex-start}
+            form{flex-direction:column; align-items:stretch}
+            .summary{flex-direction:column}
+        }
+    </style>
+</head>
+<body>
+    <main class="app">
+        <header>
+            <h1>Bank App — Income & Expense Tracker</h1>
+            <small style="color:var(--muted)">Calculator Part-1</small>
+        </header>
+
+        <section class="card" aria-labelledby="balance-heading">
+            <div class="balance">
+                <div class="total">
+                    <small id="balance-heading">Your Balance</small>
+                    <div class="amount" id="balance">$0.00</div>
+                </div>
+                <div style="min-width:220px">
+                    <div class="summary">
+                        <div class="box income">
+                            <small style="color:var(--muted)">Income</small>
+                            <div id="total-income" style="font-weight:700">$0.00</div>
+                        </div>
+                        <div class="box expense">
+                            <small style="color:var(--muted)">Expense</small>
+                            <div id="total-expense" style="font-weight:700">$0.00</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <form id="tx-form" aria-label="Add transaction">
+                <input type="text" id="desc" placeholder="Description (e.g., Salary, Groceries)" aria-label="Description" required />
+                <input type="number" step="0.01" id="amount" placeholder="Amount" aria-label="Amount" required />
+                <select id="type" aria-label="Type">
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                </select>
+                <button type="submit">Add</button>
+            </form>
+
+            <div class="tx-list card" style="margin:0; padding:12px">
+                <strong style="display:block; margin-bottom:8px">Transactions</strong>
+                <div id="tx-container">
+                    <div class="empty">No transactions yet</div>
+                </div>
+            </div>
+
+            <footer>
+                Transactions are saved locally in your browser. You can delete items individually.
+            </footer>
+        </section>
+    </main>
+
+    <script>
+        // Simple income/expense tracker (Calculator Part-1)
+        const form = document.getElementById('tx-form');
+        const descEl = document.getElementById('desc');
+        const amountEl = document.getElementById('amount');
+        const typeEl = document.getElementById('type');
+        const txContainer = document.getElementById('tx-container');
+        const balanceEl = document.getElementById('balance');
+        const incomeEl = document.getElementById('total-income');
+        const expenseEl = document.getElementById('total-expense');
+
+        const STORAGE_KEY = 'bankapp_v1_tx';
+
+        let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+        function formatCurrency(n){
+            const sign = n < 0 ? '-' : '';
+            return sign + '$' + Math.abs(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+        }
+
+        function updateDisplay(){
+            if(!transactions.length){
+                txContainer.innerHTML = '<div class="empty">No transactions yet</div>';
+            } else {
+                txContainer.innerHTML = '';
+                const ul = document.createElement('ul');
+                transactions.slice().reverse().forEach(tx => {
+                    const li = document.createElement('li');
+
+                    const meta = document.createElement('div');
+                    meta.className = 'meta';
+                    const tag = document.createElement('span');
+                    tag.className = 'tag';
+                    tag.style.background = tx.type === 'income' ? '#16a34a' : '#ef4444';
+
+                    const d = document.createElement('div');
+                    d.className = 'desc';
+                    d.textContent = tx.desc;
+
+                    meta.appendChild(tag);
+                    meta.appendChild(d);
+
+                    const right = document.createElement('div');
+                    right.style.display = 'flex';
+                    right.style.alignItems = 'center';
+                    right.style.gap = '10px';
+
+                    const amt = document.createElement('div');
+                    amt.className = 'amt ' + (tx.type === 'income' ? 'positive' : 'negative');
+                    amt.textContent = (tx.type === 'income' ? '+' : '-') + formatCurrency(Math.abs(tx.amount));
+
+                    const controls = document.createElement('div');
+                    controls.className = 'controls';
+                    const delBtn = document.createElement('button');
+                    delBtn.title = 'Delete transaction';
+                    delBtn.textContent = '🗑';
+                    delBtn.onclick = ()=> removeTransaction(tx.id);
+
+                    controls.appendChild(delBtn);
+                    right.appendChild(amt);
+                    right.appendChild(controls);
+
+                    li.appendChild(meta);
+                    li.appendChild(right);
+                    ul.appendChild(li);
+                });
+                txContainer.appendChild(ul);
+            }
+
+            const totalIncome = transactions.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+            const totalExpense = transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+            const balance = totalIncome - totalExpense;
+
+            incomeEl.textContent = formatCurrency(totalIncome);
+            expenseEl.textContent = formatCurrency(totalExpense);
+            balanceEl.textContent = formatCurrency(balance);
+        }
+
+        function save(){
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+            updateDisplay();
+        }
+
+        function addTransaction(desc, amount, type){
+            const tx = { id: Date.now() + Math.random().toString(36).slice(2,8), desc, amount: Math.abs(amount), type };
+            transactions.push(tx);
+            save();
+        }
+
+        function removeTransaction(id){
+            transactions = transactions.filter(t => t.id !== id);
+            save();
+        }
+
+        form.addEventListener('submit', e=>{
+            e.preventDefault();
+            const desc = descEl.value.trim();
+            const rawAmount = parseFloat(amountEl.value);
+            const type = typeEl.value;
+
+            if(!desc || Number.isNaN(rawAmount) || rawAmount === 0){
+                // minimal validation — ignore silently to keep UI simple
+                return;
+            }
+            addTransaction(desc, rawAmount, type);
+            descEl.value = '';
+            amountEl.value = '';
+            descEl.focus();
+        });
+
+        // initialize
+        updateDisplay();
+    </script>
+</body>
+</html>
